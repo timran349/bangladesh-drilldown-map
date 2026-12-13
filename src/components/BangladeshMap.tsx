@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import { Grid, Layers, Maximize2, Minus, Plus } from 'lucide-react';
-import type { AdminFeature, AdminTier, VillagePoint } from '../types/geo';
+import type { AdminFeature, AdminTier } from '../types/geo';
 import {
   buildQuantileBreaks,
   getChoroplethFill,
@@ -11,8 +11,6 @@ import {
 } from '../utils/choropleth';
 import { CompassRose } from './CompassRose';
 import { GraticuleLayer } from './GraticuleLayer';
-import { SmoothWheelZoom } from './SmoothWheelZoom';
-import { VillageCanvasLayer } from './VillageCanvasLayer';
 
 interface BangladeshMapProps {
   activeTier: AdminTier;
@@ -21,13 +19,9 @@ interface BangladeshMapProps {
   contextFeatures: AdminFeature[];
   interactiveFeatures: AdminFeature[];
   activeParentFeature: AdminFeature | null;
-  villages: VillagePoint[];
-  selectedVillage: VillagePoint | null;
   hoveredId: string | null;
   onHoverFeature: (id: string | null) => void;
   onSelectFeature: (feature: AdminFeature) => void;
-  onHoverVillage: (village: VillagePoint | null) => void;
-  onSelectVillage: (village: VillagePoint) => void;
   childCountsById: Map<string, number>;
   fitTriggerKey: string;
 }
@@ -73,13 +67,9 @@ export const BangladeshMap: React.FC<BangladeshMapProps> = ({
   contextFeatures,
   interactiveFeatures,
   activeParentFeature,
-  villages,
-  selectedVillage,
   hoveredId,
   onHoverFeature,
   onSelectFeature,
-  onHoverVillage,
-  onSelectVillage,
   childCountsById,
   fitTriggerKey,
 }) => {
@@ -87,19 +77,16 @@ export const BangladeshMap: React.FC<BangladeshMapProps> = ({
   const mapRef = useRef<L.Map | null>(null);
   const svgRendererRef = useRef<L.SVG | null>(null);
   const canvasRendererRef = useRef<L.Canvas | null>(null);
-  const smoothZoomRef = useRef<SmoothWheelZoom | null>(null);
   const graticuleRef = useRef<GraticuleLayer | null>(null);
 
   const contextGroupRef = useRef<L.LayerGroup | null>(null);
   const parentGroupRef = useRef<L.LayerGroup | null>(null);
   const interactiveGroupRef = useRef<L.LayerGroup | null>(null);
-  const villageLayerRef = useRef<VillageCanvasLayer | null>(null);
 
   const layerByIdRef = useRef<Map<string, L.Path>>(new Map());
   const featureByIdRef = useRef<Map<string, AdminFeature>>(new Map());
   const lastFitKeyRef = useRef<string>('');
   const currentBoundsRef = useRef<L.LatLngBounds | null>(null);
-  const lastVillageIdRef = useRef<string | null>(null);
 
   const [lens, setLens] = useState<MapLens>('atlas');
   const [showGraticule, setShowGraticule] = useState(true);
@@ -112,16 +99,12 @@ export const BangladeshMap: React.FC<BangladeshMapProps> = ({
 
   const onHoverRef = useRef(onHoverFeature);
   const onSelectRef = useRef(onSelectFeature);
-  const onHoverVillageRef = useRef(onHoverVillage);
-  const onSelectVillageRef = useRef(onSelectVillage);
   const activeTierRef = useRef(activeTier);
   const isScopedRef = useRef(isScoped);
   const lensRef = useRef(lens);
 
   onHoverRef.current = onHoverFeature;
   onSelectRef.current = onSelectFeature;
-  onHoverVillageRef.current = onHoverVillage;
-  onSelectVillageRef.current = onSelectVillage;
   activeTierRef.current = activeTier;
   isScopedRef.current = isScoped;
   lensRef.current = lens;
@@ -152,7 +135,7 @@ export const BangladeshMap: React.FC<BangladeshMapProps> = ({
         };
   };
 
-  // Initialize Leaflet map once with continuous smooth wheel zoom
+  // Initialize Leaflet map once with scroll-wheel zoom disabled
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
@@ -163,16 +146,12 @@ export const BangladeshMap: React.FC<BangladeshMapProps> = ({
       maxZoom: 16,
       zoomControl: false,
       attributionControl: false,
+      scrollWheelZoom: false,
       zoomSnap: 0,
       zoomDelta: 0.6,
-      wheelDebounceTime: 20,
       zoomAnimation: true,
       fadeAnimation: true,
     });
-
-    const smoothZoom = new SmoothWheelZoom(map);
-    smoothZoom.enable();
-    smoothZoomRef.current = smoothZoom;
 
     svgRendererRef.current = L.svg({ padding: 0.65 });
     canvasRendererRef.current = L.canvas({ padding: 0.5, tolerance: 3 });
@@ -215,11 +194,6 @@ export const BangladeshMap: React.FC<BangladeshMapProps> = ({
 
     return () => {
       resizeObserver.disconnect();
-      smoothZoom.disable();
-      if (villageLayerRef.current) {
-        map.removeLayer(villageLayerRef.current);
-        villageLayerRef.current = null;
-      }
       if (graticuleRef.current) {
         map.removeLayer(graticuleRef.current);
         graticuleRef.current = null;
@@ -288,7 +262,7 @@ export const BangladeshMap: React.FC<BangladeshMapProps> = ({
     const useCanvasForInteractive = activeTier === 'union';
     const currentZoom = map.getZoom();
 
-    // 1. Dimmed outer boundaries (or district underlay when viewing all villages)
+    // 1. Dimmed outer boundaries
     if (contextFeatures.length > 0) {
       L.geoJSON(
         {
@@ -300,12 +274,12 @@ export const BangladeshMap: React.FC<BangladeshMapProps> = ({
           interactive: false,
           style: () =>
             ({
-              renderer: activeTier === 'village' || activeTier === 'union' ? canvasRenderer : svgRenderer,
-              color: activeTier === 'village' && !isScoped ? '#cbd5e1' : '#d6dde4',
-              weight: activeTier === 'village' && !isScoped ? 0.75 : 0.8,
+              renderer: activeTier === 'union' ? canvasRenderer : svgRenderer,
+              color: '#d6dde4',
+              weight: 0.8,
               opacity: 0.75,
-              fillColor: activeTier === 'village' && !isScoped ? '#faf9f6' : '#f1f4f7',
-              fillOpacity: activeTier === 'village' && !isScoped ? 0.94 : 0.72,
+              fillColor: '#f1f4f7',
+              fillOpacity: 0.72,
               lineJoin: 'round',
               lineCap: 'round',
               smoothFactor: 0.25,
@@ -321,13 +295,11 @@ export const BangladeshMap: React.FC<BangladeshMapProps> = ({
         interactive: false,
         style: () =>
           ({
-            renderer: activeTier === 'village' ? canvasRenderer : svgRenderer,
+            renderer: svgRenderer,
             color: '#0f766e',
             weight: 6,
             opacity: 0.14,
-            fill: activeTier === 'village',
-            fillColor: '#faf9f6',
-            fillOpacity: activeTier === 'village' ? 0.96 : 0,
+            fill: false,
             lineJoin: 'round',
             lineCap: 'round',
             smoothFactor: 0.15,
@@ -337,7 +309,7 @@ export const BangladeshMap: React.FC<BangladeshMapProps> = ({
 
     // 3. Interactive polygon layer
     let geoLayer: L.GeoJSON | null = null;
-    if (activeTier !== 'village' && interactiveFeatures.length > 0) {
+    if (interactiveFeatures.length > 0) {
       geoLayer = L.geoJSON(
         {
           type: 'FeatureCollection',
@@ -371,9 +343,7 @@ export const BangladeshMap: React.FC<BangladeshMapProps> = ({
                       : props.isCityCorporation
                         ? 'City Corporation'
                         : 'Upazila'
-                    : typeof subCount === 'number'
-                      ? `${subCount} Villages`
-                      : 'Union / Pourashava';
+                    : 'Union / Pourashava';
 
             const metric = getFeatureMetric(adminFeat, lens);
             const metricLine =
@@ -453,7 +423,6 @@ export const BangladeshMap: React.FC<BangladeshMapProps> = ({
     const map = mapRef.current;
     if (!map) return;
     const onZoomEnd = () => {
-      if (activeTierRef.current === 'village') return;
       const z = map.getZoom();
       layerByIdRef.current.forEach((layer, id) => {
         const feat = featureByIdRef.current.get(id);
@@ -468,64 +437,8 @@ export const BangladeshMap: React.FC<BangladeshMapProps> = ({
     };
   }, []);
 
-  // Manage Village Canvas overlay
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-
-    if (activeTier !== 'village') {
-      if (villageLayerRef.current) {
-        map.removeLayer(villageLayerRef.current);
-        villageLayerRef.current = null;
-      }
-      return;
-    }
-
-    if (!villageLayerRef.current) {
-      const layer = new VillageCanvasLayer({
-        villages,
-        isScoped,
-        selectedId: selectedVillage?.id ?? null,
-        hoveredId,
-        onHover: (v) => onHoverVillageRef.current(v),
-        onSelect: (v) => onSelectVillageRef.current(v),
-      });
-      layer.addTo(map);
-      villageLayerRef.current = layer;
-    } else {
-      villageLayerRef.current.updateData({
-        villages,
-        isScoped,
-        selectedId: selectedVillage?.id ?? null,
-        hoveredId,
-        onHover: (v) => onHoverVillageRef.current(v),
-        onSelect: (v) => onSelectVillageRef.current(v),
-      });
-    }
-  }, [activeTier, villages, isScoped, selectedVillage, hoveredId]);
-
-  // Gently fly to a newly selected village
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || activeTier !== 'village') {
-      lastVillageIdRef.current = null;
-      return;
-    }
-    if (selectedVillage && selectedVillage.id !== lastVillageIdRef.current) {
-      lastVillageIdRef.current = selectedVillage.id;
-      const targetZoom = Math.max(map.getZoom(), 12.6);
-      map.flyTo([selectedVillage.lat, selectedVillage.lng], targetZoom, {
-        duration: 0.6,
-        easeLinearity: 0.25,
-      });
-    } else if (!selectedVillage) {
-      lastVillageIdRef.current = null;
-    }
-  }, [activeTier, selectedVillage]);
-
   // Synchronize polygon hover highlight
   useEffect(() => {
-    if (activeTier === 'village') return;
     const map = mapRef.current;
     const z = map?.getZoom() ?? 7;
 

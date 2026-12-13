@@ -1,6 +1,6 @@
 import type { Feature, FeatureCollection, Geometry } from 'geojson';
 
-export type AdminTier = 'division' | 'district' | 'upazila' | 'union' | 'village';
+export type AdminTier = 'division' | 'district' | 'upazila' | 'union';
 export type AdminLevel = 'national' | AdminTier;
 
 export interface AdminRegionProperties {
@@ -12,7 +12,7 @@ export interface AdminRegionProperties {
   upazilaPcode?: string;
   name: string;
   bnName: string;
-  level: Exclude<AdminTier, 'village'>;
+  level: AdminTier;
   isCityCorporation?: boolean;
   sourceType?: string;
   areaSqKm: number | null;
@@ -23,19 +23,6 @@ export interface AdminRegionProperties {
 
 export type AdminFeature = Feature<Geometry, AdminRegionProperties>;
 export type AdminFeatureCollection = FeatureCollection<Geometry, AdminRegionProperties>;
-
-export interface VillagePoint {
-  id: string;
-  name: string;
-  bnName: string;
-  lat: number;
-  lng: number;
-  divisionPcode: string;
-  districtPcode: string;
-  upazilaPcode: string;
-  unionId: string;
-  unionName: string;
-}
 
 export interface BreadcrumbItem {
   level: AdminLevel;

@@ -11,7 +11,6 @@ interface LayerTabBarProps {
     district: number;
     upazila: number;
     union: number;
-    village: number;
   };
 }
 
@@ -20,7 +19,6 @@ const TABS: Array<{ tier: AdminTier; label: string; shortLabel: string }> = [
   { tier: 'district', label: 'Districts', shortLabel: 'Dist' },
   { tier: 'upazila', label: 'Upazilas', shortLabel: 'Upaz' },
   { tier: 'union', label: 'Unions', shortLabel: 'Union' },
-  { tier: 'village', label: 'Villages', shortLabel: 'Vill' },
 ];
 
 function formatTabCount(n: number): string {

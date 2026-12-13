@@ -4,14 +4,13 @@ import { BangladeshMap } from './components/BangladeshMap';
 import { BreadcrumbBar } from './components/BreadcrumbBar';
 import { LayerTabBar } from './components/LayerTabBar';
 import { SideInfoPanel, type GeoHighlight } from './components/SideInfoPanel';
-import { loadAdminLayer, loadVillages } from './services/geoDataLoader';
+import { loadAdminLayer } from './services/geoDataLoader';
 import type {
   AdminFeature,
   AdminFeatureCollection,
   AdminLevel,
   AdminTier,
   BreadcrumbItem,
-  VillagePoint,
 } from './types/geo';
 
 export function App() {
@@ -19,14 +18,12 @@ export function App() {
   const [districts, setDistricts] = useState<AdminFeatureCollection | null>(null);
   const [upazilas, setUpazilas] = useState<AdminFeatureCollection | null>(null);
   const [unions, setUnions] = useState<AdminFeatureCollection | null>(null);
-  const [villages, setVillages] = useState<VillagePoint[] | null>(null);
 
   const [activeTier, setActiveTier] = useState<AdminTier>('division');
   const [selectedDivisionId, setSelectedDivisionId] = useState<string | null>(null);
   const [selectedDistrictId, setSelectedDistrictId] = useState<string | null>(null);
   const [selectedUpazilaId, setSelectedUpazilaId] = useState<string | null>(null);
   const [selectedUnionId, setSelectedUnionId] = useState<string | null>(null);
-  const [selectedVillage, setSelectedVillage] = useState<VillagePoint | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
   const [initialLoading, setInitialLoading] = useState(true);
@@ -39,35 +36,20 @@ export function App() {
       if (tier === 'district' && districts) return districts;
       if (tier === 'upazila' && upazilas) return upazilas;
       if (tier === 'union' && unions) return unions;
-      if (tier === 'village' && villages) return null;
 
       setLoadingTier(tier);
       try {
-        if (tier === 'village') {
-          const [, , vPoints] = await Promise.all([
-            districts
-              ? Promise.resolve(null)
-              : loadAdminLayer('district').then((r) => setDistricts(r.collection)),
-            upazilas
-              ? Promise.resolve(null)
-              : loadAdminLayer('upazila').then((r) => setUpazilas(r.collection)),
-            loadVillages(),
-          ]);
-          setVillages(vPoints);
-          return null;
-        } else {
-          const res = await loadAdminLayer(tier);
-          if (tier === 'division') setDivisions(res.collection);
-          else if (tier === 'district') setDistricts(res.collection);
-          else if (tier === 'upazila') setUpazilas(res.collection);
-          else if (tier === 'union') setUnions(res.collection);
-          return res.collection;
-        }
+        const res = await loadAdminLayer(tier);
+        if (tier === 'division') setDivisions(res.collection);
+        else if (tier === 'district') setDistricts(res.collection);
+        else if (tier === 'upazila') setUpazilas(res.collection);
+        else if (tier === 'union') setUnions(res.collection);
+        return res.collection;
       } finally {
         setLoadingTier((curr) => (curr === tier ? null : curr));
       }
     },
-    [divisions, districts, upazilas, unions, villages]
+    [divisions, districts, upazilas, unions]
   );
 
   const fetchInitialData = useCallback(async () => {
@@ -130,8 +112,7 @@ export function App() {
     selectedDivisionId ||
       selectedDistrictId ||
       selectedUpazilaId ||
-      selectedUnionId ||
-      selectedVillage
+      selectedUnionId
   );
 
   const childCountsById = useMemo(() => {
@@ -154,15 +135,8 @@ export function App() {
         if (parent) counts.set(parent, (counts.get(parent) ?? 0) + 1);
       }
     }
-    if (villages) {
-      for (const v of villages) {
-        if (v.unionId) {
-          counts.set(v.unionId, (counts.get(v.unionId) ?? 0) + 1);
-        }
-      }
-    }
     return counts;
-  }, [districts, upazilas, unions, villages]);
+  }, [districts, upazilas, unions]);
 
   const interactiveFeatures = useMemo<AdminFeature[]>(() => {
     if (activeTier === 'division') {
@@ -209,35 +183,8 @@ export function App() {
     selectedUpazilaId,
   ]);
 
-  const visibleVillages = useMemo<VillagePoint[]>(() => {
-    if (activeTier !== 'village' || !villages) return [];
-    if (selectedUnionId) {
-      return villages.filter((v) => v.unionId === selectedUnionId);
-    }
-    if (selectedUpazilaId) {
-      return villages.filter((v) => v.upazilaPcode === selectedUpazilaId);
-    }
-    if (selectedDistrictId) {
-      return villages.filter((v) => v.districtPcode === selectedDistrictId);
-    }
-    if (selectedDivisionId) {
-      return villages.filter((v) => v.divisionPcode === selectedDivisionId);
-    }
-    return villages;
-  }, [
-    activeTier,
-    villages,
-    selectedUnionId,
-    selectedUpazilaId,
-    selectedDistrictId,
-    selectedDivisionId,
-  ]);
-
   const contextFeatures = useMemo<AdminFeature[]>(() => {
     if (!divisions) return [];
-    if (activeTier === 'village' && !isScoped) {
-      return districts?.features ?? divisions.features;
-    }
     if (!isScoped) return [];
 
     if (selectedUnionId && upazilas && selectedUpazilaId) {
@@ -271,7 +218,6 @@ export function App() {
     divisions,
     districts,
     upazilas,
-    activeTier,
     isScoped,
     selectedDivisionId,
     selectedDistrictId,
@@ -319,20 +265,12 @@ export function App() {
         label: selectedUnion.properties.name,
       });
     }
-    if (selectedVillage) {
-      items.push({
-        level: 'village',
-        id: selectedVillage.id,
-        label: selectedVillage.name,
-      });
-    }
     return items;
   }, [
     selectedDivision,
     selectedDistrict,
     selectedUpazila,
     selectedUnion,
-    selectedVillage,
   ]);
 
   const handleSelectTabTier = useCallback(
@@ -342,7 +280,6 @@ export function App() {
       setSelectedDistrictId(null);
       setSelectedUpazilaId(null);
       setSelectedUnionId(null);
-      setSelectedVillage(null);
       setActiveTier(tier);
       await ensureTierLoaded(tier);
     },
@@ -355,7 +292,6 @@ export function App() {
     setSelectedDistrictId(null);
     setSelectedUpazilaId(null);
     setSelectedUnionId(null);
-    setSelectedVillage(null);
     setActiveTier('division');
   }, []);
 
@@ -366,26 +302,19 @@ export function App() {
       setSelectedDistrictId(null);
       setSelectedUpazilaId(null);
       setSelectedUnionId(null);
-      setSelectedVillage(null);
       setActiveTier('division');
     } else if (targetLevel === 'division') {
       setSelectedDistrictId(null);
       setSelectedUpazilaId(null);
       setSelectedUnionId(null);
-      setSelectedVillage(null);
       setActiveTier('district');
     } else if (targetLevel === 'district') {
       setSelectedUpazilaId(null);
       setSelectedUnionId(null);
-      setSelectedVillage(null);
       setActiveTier('upazila');
     } else if (targetLevel === 'upazila') {
       setSelectedUnionId(null);
-      setSelectedVillage(null);
       setActiveTier('union');
-    } else if (targetLevel === 'union') {
-      setSelectedVillage(null);
-      setActiveTier('village');
     }
   }, []);
 
@@ -393,7 +322,6 @@ export function App() {
     async (feat: AdminFeature) => {
       const p = feat.properties;
       setHoveredId(null);
-      setSelectedVillage(null);
 
       if (p.level === 'division') {
         await ensureTierLoaded('district');
@@ -420,21 +348,20 @@ export function App() {
         setSelectedUnionId(null);
         setActiveTier('union');
       } else if (p.level === 'union') {
-        await ensureTierLoaded('village');
-        setSelectedDivisionId(p.divisionPcode || null);
-        setSelectedDistrictId(p.districtPcode || null);
+        const upa = upazilaById.get(p.upazilaPcode || p.parentPcode);
+        const distId = p.districtPcode || upa?.properties.districtPcode || upa?.properties.parentPcode || null;
+        const dist = distId ? districtById.get(distId) : undefined;
+        setSelectedDivisionId(
+          p.divisionPcode || upa?.properties.divisionPcode || dist?.properties.divisionPcode || null
+        );
+        setSelectedDistrictId(distId);
         setSelectedUpazilaId(p.upazilaPcode || p.parentPcode || null);
         setSelectedUnionId(p.id);
-        setActiveTier('village');
+        setActiveTier('union');
       }
     },
-    [ensureTierLoaded, districtById]
+    [ensureTierLoaded, districtById, upazilaById]
   );
-
-  const handleSelectVillage = useCallback((village: VillagePoint) => {
-    setHoveredId(null);
-    setSelectedVillage(village);
-  }, []);
 
   const handleJumpToHighlight = useCallback(
     async (h: GeoHighlight) => {
@@ -463,20 +390,10 @@ export function App() {
     await handleSelectFeature(randomFeat);
   }, [upazilas, ensureTierLoaded, handleSelectFeature]);
 
-  const resolveParentNames = useCallback(
-    (v: VillagePoint) => ({
-      divisionName: divisionById.get(v.divisionPcode)?.properties.name ?? '',
-      districtName: districtById.get(v.districtPcode)?.properties.name ?? '',
-      upazilaName: upazilaById.get(v.upazilaPcode)?.properties.name ?? '',
-    }),
-    [divisionById, districtById, upazilaById]
-  );
-
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (selectedVillage) setSelectedVillage(null);
-      else if (selectedUnionId) handleNavigateLevel('upazila');
+      if (selectedUnionId) handleNavigateLevel('upazila');
       else if (selectedUpazilaId) handleNavigateLevel('district');
       else if (selectedDistrictId) handleNavigateLevel('division');
       else if (selectedDivisionId) handleNavigateLevel('national');
@@ -484,7 +401,6 @@ export function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
-    selectedVillage,
     selectedUnionId,
     selectedUpazilaId,
     selectedDistrictId,
@@ -500,9 +416,8 @@ export function App() {
         upazilas?.features.filter((f) => !f.properties.isCityCorporation).length ??
         495,
       union: unions?.features.length ?? 5160,
-      village: villages?.length ?? 52949,
     }),
-    [divisions, districts, upazilas, unions, villages]
+    [divisions, districts, upazilas, unions]
   );
 
   const fitTriggerKey = `${activeTier}:${selectedDivisionId ?? ''}:${selectedDistrictId ?? ''}:${selectedUpazilaId ?? ''}:${selectedUnionId ?? ''}`;
@@ -565,13 +480,9 @@ export function App() {
           contextFeatures={contextFeatures}
           interactiveFeatures={interactiveFeatures}
           activeParentFeature={activeParentFeature}
-          villages={visibleVillages}
-          selectedVillage={selectedVillage}
           hoveredId={hoveredId}
           onHoverFeature={setHoveredId}
           onSelectFeature={(feat) => void handleSelectFeature(feat)}
-          onHoverVillage={(v) => setHoveredId(v?.id ?? null)}
-          onSelectVillage={handleSelectVillage}
           childCountsById={childCountsById}
           fitTriggerKey={fitTriggerKey}
         />
@@ -585,21 +496,17 @@ export function App() {
         selectedDistrict={selectedDistrict}
         selectedUpazila={selectedUpazila}
         selectedUnion={selectedUnion}
-        selectedVillage={selectedVillage}
         polygonItems={interactiveFeatures}
-        villageItems={visibleVillages}
         totalCounts={tabCounts}
         childCountsById={childCountsById}
         hoveredId={hoveredId}
         isLoadingLayer={loadingTier === activeTier}
         onHoverId={setHoveredId}
         onSelectFeature={(feat) => void handleSelectFeature(feat)}
-        onSelectVillage={handleSelectVillage}
         onNavigateLevel={handleNavigateLevel}
         onReset={handleReset}
         onJumpToHighlight={(h) => void handleJumpToHighlight(h)}
         onSurpriseMe={() => void handleSurpriseMe()}
-        resolveParentNames={resolveParentNames}
       />
     </div>
   );

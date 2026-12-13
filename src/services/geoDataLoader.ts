@@ -5,10 +5,7 @@ import type {
   AdminFeatureCollection,
   AdminRegionProperties,
   AdminTier,
-  VillagePoint,
 } from '../types/geo';
-
-type PolygonTier = Exclude<AdminTier, 'village'>;
 
 interface SourceConfig {
   localTopo: string;
@@ -19,7 +16,7 @@ interface SourceConfig {
 
 const BASE = import.meta.env.BASE_URL;
 
-const LAYER_SOURCES: Record<PolygonTier, SourceConfig> = {
+const LAYER_SOURCES: Record<AdminTier, SourceConfig> = {
   division: {
     localTopo: `${BASE}data/bd-divisions.topo.json`,
     topoObjectKey: 'divisions',
@@ -55,14 +52,13 @@ const LAYER_SOURCES: Record<PolygonTier, SourceConfig> = {
 };
 
 const cache = new Map<
-  PolygonTier,
+  AdminTier,
   Promise<{ collection: AdminFeatureCollection; source: string }>
 >();
-let villagesCache: Promise<VillagePoint[]> | null = null;
 
 function normalizeProperties(
   raw: Record<string, unknown>,
-  tier: PolygonTier,
+  tier: AdminTier,
   index: number
 ): AdminRegionProperties {
   const name = String(
@@ -149,7 +145,7 @@ function normalizeProperties(
 
 function normalizeCollection(
   collection: GeoJSON.FeatureCollection,
-  tier: PolygonTier
+  tier: AdminTier
 ): AdminFeatureCollection {
   const features: AdminFeature[] = (collection.features || [])
     .filter((f) => Boolean(f.geometry))
@@ -193,7 +189,7 @@ async function fetchWithTimeout(url: string, timeoutMs = 15000): Promise<Respons
 
 function parseGeoOrTopo(
   payload: unknown,
-  tier: PolygonTier,
+  tier: AdminTier,
   topoObjectKey: string
 ): AdminFeatureCollection {
   const data = payload as Record<string, unknown>;
@@ -218,7 +214,7 @@ function parseGeoOrTopo(
 }
 
 export function loadAdminLayer(
-  tier: PolygonTier
+  tier: AdminTier
 ): Promise<{ collection: AdminFeatureCollection; source: string }> {
   const existing = cache.get(tier);
   if (existing) return existing;
@@ -260,49 +256,4 @@ export function loadAdminLayer(
 
   cache.set(tier, promise);
   return promise;
-}
-
-type VillageTuple = [
-  string, // id
-  string, // name
-  string, // bnName
-  number, // lat
-  number, // lng
-  string, // divisionPcode
-  string, // districtPcode
-  string, // upazilaPcode
-  string, // unionId
-  string, // unionName
-];
-
-export function loadVillages(): Promise<VillagePoint[]> {
-  if (villagesCache) return villagesCache;
-
-  villagesCache = (async () => {
-    const res = await fetchWithTimeout(`${BASE}data/bd-villages.json`, 25000);
-    const json = (await res.json()) as { rows: VillageTuple[] };
-    const rows = json.rows || [];
-    const points: VillagePoint[] = new Array(rows.length);
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i];
-      points[i] = {
-        id: r[0],
-        name: r[1],
-        bnName: r[2],
-        lat: r[3],
-        lng: r[4],
-        divisionPcode: r[5],
-        districtPcode: r[6],
-        upazilaPcode: r[7],
-        unionId: r[8],
-        unionName: r[9],
-      };
-    }
-    return points;
-  })().catch((err) => {
-    villagesCache = null;
-    throw err;
-  });
-
-  return villagesCache;
 }
