@@ -17,9 +17,11 @@ interface SourceConfig {
   fallbackGeoJson?: string;
 }
 
+const BASE = import.meta.env.BASE_URL;
+
 const LAYER_SOURCES: Record<PolygonTier, SourceConfig> = {
   division: {
-    localTopo: '/data/bd-divisions.topo.json',
+    localTopo: `${BASE}data/bd-divisions.topo.json`,
     topoObjectKey: 'divisions',
     remoteGeoJson:
       'https://raw.githubusercontent.com/imran110219/geo-vault/main/data/geojson/bd/divisions.geojson',
@@ -27,7 +29,7 @@ const LAYER_SOURCES: Record<PolygonTier, SourceConfig> = {
       'https://raw.githubusercontent.com/yasserius/bangladesh_geojson_shapefile/main/small/small_bangladesh_geojson_adm1_8_divisions_bibhags.json',
   },
   district: {
-    localTopo: '/data/bd-districts.topo.json',
+    localTopo: `${BASE}data/bd-districts.topo.json`,
     topoObjectKey: 'districts',
     remoteGeoJson:
       'https://raw.githubusercontent.com/imran110219/geo-vault/main/data/geojson/bd/districts.geojson',
@@ -35,7 +37,7 @@ const LAYER_SOURCES: Record<PolygonTier, SourceConfig> = {
       'https://raw.githubusercontent.com/yasserius/bangladesh_geojson_shapefile/main/small/small_bangladesh_geojson_adm2_64_districts_zillas.json',
   },
   upazila: {
-    localTopo: '/data/bd-upazilas.topo.json',
+    localTopo: `${BASE}data/bd-upazilas.topo.json`,
     topoObjectKey: 'upazilas',
     remoteGeoJson:
       'https://raw.githubusercontent.com/imran110219/geo-vault/main/data/geojson/bd/upazilas.geojson',
@@ -43,7 +45,7 @@ const LAYER_SOURCES: Record<PolygonTier, SourceConfig> = {
       'https://raw.githubusercontent.com/yasserius/bangladesh_geojson_shapefile/main/small/small_bangladesh_geojson_adm3_492_upozila.json',
   },
   union: {
-    localTopo: '/data/bd-unions.topo.json',
+    localTopo: `${BASE}data/bd-unions.topo.json`,
     topoObjectKey: 'unions',
     remoteGeoJson:
       'https://raw.githubusercontent.com/imran110219/geo-vault/main/data/geojson/bd/unions.geojson',
@@ -277,7 +279,7 @@ export function loadVillages(): Promise<VillagePoint[]> {
   if (villagesCache) return villagesCache;
 
   villagesCache = (async () => {
-    const res = await fetchWithTimeout('/data/bd-villages.json', 25000);
+    const res = await fetchWithTimeout(`${BASE}data/bd-villages.json`, 25000);
     const json = (await res.json()) as { rows: VillageTuple[] };
     const rows = json.rows || [];
     const points: VillagePoint[] = new Array(rows.length);
